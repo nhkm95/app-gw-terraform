@@ -15,5 +15,5 @@ output "public_ip" {
 }
 
 output "vm_id" {
-    value = azurerm_linux_virtual_machine.vm.id
+    value = var.os_type == "ubuntu" ? azurerm_linux_virtual_machine.vm[0].id : azurerm_windows_virtual_machine.vm[0].id
 }

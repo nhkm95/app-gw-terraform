@@ -4,6 +4,7 @@ locals {
 }
 
 resource "azurerm_public_ip" "this" {
+  count               = var.internal_only ? 0 : 1
   name                = var.frontend_public_ip_name
   location            = var.location
   resource_group_name = var.resource_group
@@ -33,8 +34,11 @@ resource "azurerm_application_gateway" "this" {
   }
 
   frontend_ip_configuration {
-    name                 = "feip"
-    public_ip_address_id = azurerm_public_ip.this.id
+    name                          = "feip"
+    public_ip_address_id          = var.internal_only ? null : azurerm_public_ip.this[0].id
+    private_ip_address_allocation = var.internal_only ? "Static" : null
+    private_ip_address            = var.internal_only ? var.private_ip_address : null
+    subnet_id                     = var.internal_only ? var.subnet_id : null
   }
 
   frontend_port {

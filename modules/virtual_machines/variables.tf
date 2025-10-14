@@ -26,6 +26,23 @@ variable "admin_username" {
 
 variable "ssh_public_key" {
     type = string
+    default = null
+}
+
+variable "admin_password" {
+    type = string
+    default = null
+    sensitive = true
+}
+
+variable "os_type" {
+    description = "Operating system type: ubuntu or windows"
+    type = string
+    default = "ubuntu"
+    validation {
+        condition = contains(["ubuntu", "windows"], var.os_type)
+        error_message = "OS type must be either 'ubuntu' or 'windows'."
+    }
 }
 
 variable "allocate_public_ip" {

@@ -1,30 +1,32 @@
-terraform {
-  required_version = ">= 1.5.0"
-}
-
-provider "azurerm" {
-  features {}
-  subscription_id = var.subscription_id
-}
-
 # ----- Network (no NSGs here) -----
 module "network" {
-  source         = "../../modules/network"
+  source         = "../modules/network"
   name           = "${var.prefix}-vnet"
   location       = var.location
   resource_group = var.rg_name
   address_space  = var.vnet_address_space
 
   subnets = {
-    appgw = { address_prefix = var.subnet_appgw_cidr }
-    app   = { address_prefix = var.subnet_app_cidr }
-    jump  = { address_prefix = var.subnet_jump_cidr }
+    appgw = {
+      address_prefix = var.subnet_appgw_cidr
+      delegation = {
+        name         = "appgw-delegation"
+        service_name = "Microsoft.Network/applicationGateways"
+        actions      = ["Microsoft.Network/virtualNetworks/subnets/action"]
+      }
+    }
+    app   = {
+      address_prefix = var.subnet_app_cidr
+    }
+    jump  = {
+      address_prefix = var.subnet_jump_cidr
+    }
   }
 
   tags = local.common_tags
 }
 
-# ----- VMs -----
+# # ----- VMs -----
 module "vm_app" {
   source             = "../../modules/virtual_machines"
   name               = "${var.prefix}-appvm"
@@ -34,6 +36,8 @@ module "vm_app" {
   vm_size            = var.app_vm_size
   admin_username     = var.admin_username
   ssh_public_key     = var.ssh_public_key
+  admin_password     = var.admin_password
+  os_type            = var.app_vm_os_type
   allocate_public_ip = false
   private_ip_static  = true
   private_ip         = var.app_private_ip
@@ -49,21 +53,24 @@ module "vm_jump" {
   vm_size            = var.jump_vm_size
   admin_username     = var.admin_username
   ssh_public_key     = var.ssh_public_key
+  admin_password     = var.admin_password
+  os_type            = var.jump_vm_os_type
   allocate_public_ip = true
   private_ip_static  = false
   tags               = local.common_tags
 }
 
-# ----- Application Gateway -----
+#----- Application Gateway -----
 module "appgw" {
-  source                  = "../../modules/app_gateway"
-  name                    = "${var.prefix}-agw"
-  location                = var.location
-  resource_group          = var.rg_name
-  subnet_id               = module.network.subnet_ids["appgw"]
-  frontend_public_ip_name = "${var.prefix}-agw-pip"
-  backend_port            = 80
-  tags                    = local.common_tags
+  source             = "../modules/app_gateway"
+  name               = "${var.prefix}-agw"
+  location           = var.location
+  resource_group     = var.rg_name
+  subnet_id          = module.network.subnet_ids["appgw"]
+  internal_only      = true
+  private_ip_address = var.appgw_private_ip
+  backend_port       = 80
+  tags               = local.common_tags
 }
 
 # Attach App VM NIC to AppGW backend pool
@@ -90,16 +97,16 @@ locals {
   ]
 
   jump_inbound_rules = [
-    for cidr in var.allowed_ssh_cidrs : {
-      name                         = "Allow-SSH-${replace(cidr, "/", "-")}"
-      priority                     = 200 + index(var.allowed_ssh_cidrs, cidr)
+    for cidr in var.allowed_rdp_cidrs : {
+      name                         = "Allow-RDP-${replace(cidr, "/", "-")}"
+      priority                     = 200 + index(var.allowed_rdp_cidrs, cidr)
       access                       = "Allow"
       protocol                     = "Tcp"
-      source_port_ranges           = ["*"]      # ANY source port
-      destination_port_ranges      = ["22"]
+      source_port_ranges           = ["*"]
+      destination_port_ranges      = ["3389"]
       source_address_prefixes      = [cidr]
       destination_address_prefixes = ["*"]
-      description                  = "SSH from ${cidr}"
+      description                  = "RDP from ${cidr}"
     }
   ]
 
@@ -141,4 +148,3 @@ resource "azurerm_virtual_machine_extension" "app_httpd" {
     "commandToExecute" = "bash -lc 'sudo apt-get update && sudo apt-get -y install nginx && echo Hello_from_${var.prefix} > /var/www/html/index.nginx-debian.html && sudo systemctl enable --now nginx'"
   })
 }
-

@@ -10,6 +10,9 @@
 *.tfvars
 *.tfvars.json
 
+# Backend configuration files
+backend.hcl
+
 # Override files
 override.tf
 override.tf.json
