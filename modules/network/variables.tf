@@ -4,9 +4,14 @@ variable "location"        { type = string }
 variable "address_space"   { type = list(string) }
 
 variable "subnets" {
-  description = "Map of subnet name => address_prefix"
+  description = "Map of subnet configurations"
   type = map(object({
     address_prefix = string
+    delegation = optional(object({
+      name         = string
+      service_name = string
+      actions      = list(string)
+    }))
   }))
 }
 
